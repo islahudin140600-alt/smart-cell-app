@@ -1,0 +1,1767 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Cell - Manajemen Servis & Stok Sparepart</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase SDK v10 (Compat CDN) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .nav-active {
+            background-color: #eff6ff;
+            color: #1d4ed8;
+            font-weight: 600;
+        }
+        .bottom-nav-active { color: #2563eb; }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.88); }
+        }
+        .sync-dot-pulse { animation: pulse-dot 1.8s infinite; }
+
+        /* Print Receipt & Invoice Sizes */
+        .receipt-58mm { width: 58mm; font-size: 10.5px; line-height: 1.35; }
+        .receipt-80mm { width: 80mm; font-size: 11.5px; line-height: 1.4; }
+        .receipt-a4   { width: 210mm; max-width: 100%; font-size: 13px; line-height: 1.5; }
+
+        @media print {
+            body * { visibility: hidden !important; }
+            #print-area, #print-area * { visibility: visible !important; }
+            #print-area {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                margin: 0 !important;
+                padding: 12px !important;
+                box-shadow: none !important;
+                border: none !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                width: 100% !important;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased overflow-x-hidden">
+
+    <div class="min-h-screen flex flex-col lg:flex-row">
+
+        <!-- Desktop Sidebar -->
+        <aside class="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-slate-200 fixed inset-y-0 left-0 z-30 no-print">
+            <!-- Brand -->
+            <div class="h-16 flex items-center gap-3 px-6 border-b border-slate-100">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-slate-800 flex items-center justify-center text-white shadow-md shadow-blue-200">
+                    <i data-lucide="smartphone" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 id="brand-name-sidebar" class="font-extrabold text-slate-900 leading-tight text-lg tracking-tight truncate">SMART CELL</h1>
+                    <p class="text-[10px] font-semibold text-blue-600 tracking-wider uppercase">Service & Sparepart</p>
+                </div>
+            </div>
+
+            <!-- 4 Tab Navigation -->
+            <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+                <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all nav-active">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                    <span>Dashboard</span>
+                </button>
+                <button type="button" onclick="switchTab('servis')" id="nav-servis" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+                    <i data-lucide="wrench" class="w-5 h-5"></i>
+                    <span>Data Servis</span>
+                </button>
+                <button type="button" onclick="switchTab('stok')" id="nav-stok" class="w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+                    <span class="flex items-center gap-3">
+                        <i data-lucide="package" class="w-5 h-5"></i>
+                        <span>Stok Sparepart</span>
+                    </span>
+                    <span id="sidebar-low-stock-badge" class="hidden px-2 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-700 rounded-full">0</span>
+                </button>
+                <button type="button" onclick="switchTab('rekap')" id="nav-rekap" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                    <span>Rekap Laporan</span>
+                </button>
+            </nav>
+
+            <!-- Footer Actions & Status -->
+            <div class="p-4 border-t border-slate-100 space-y-3">
+                <button type="button" onclick="openSettingsModal()" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span>Pengaturan Toko & Backup</span>
+                </button>
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+                    <div class="flex items-center gap-2 mb-0.5">
+                        <span id="sync-dot-desktop" class="w-2.5 h-2.5 rounded-full bg-amber-500 sync-dot-pulse"></span>
+                        <span id="sync-text-desktop" class="text-xs font-semibold text-slate-700">Menghubungkan Cloud...</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 leading-snug">Sinkronisasi real-time semua perangkat + fallback lokal.</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 lg:pl-64 pb-24 lg:pb-10 flex flex-col min-h-screen">
+
+            <!-- Sticky Header -->
+            <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between no-print">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="lg:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-slate-800 flex items-center justify-center text-white shadow-sm shrink-0">
+                        <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 id="page-title" class="font-bold text-slate-900 text-base sm:text-lg leading-tight truncate">Dashboard Ringkasan</h2>
+                        <div class="flex items-center gap-1.5 lg:hidden">
+                            <span id="sync-dot-mobile" class="w-2 h-2 rounded-full bg-amber-500 sync-dot-pulse"></span>
+                            <span id="sync-text-mobile" class="text-[11px] font-medium text-slate-500 truncate">Menghubungkan...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Header Actions -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="openSettingsModal()" title="Pengaturan & Backup" class="lg:hidden p-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" id="header-btn-service" onclick="openServiceModal()" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm px-3.5 sm:px-4 py-2.5 rounded-xl shadow-sm shadow-blue-200 transition-all active:scale-95">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Tambah Servis</span>
+                        <span class="sm:hidden">Servis</span>
+                    </button>
+                    <button type="button" id="header-btn-part" onclick="openPartModal()" class="hidden items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs sm:text-sm px-3.5 sm:px-4 py-2.5 rounded-xl shadow-sm transition-all active:scale-95">
+                        <i data-lucide="package-plus" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Tambah Stok</span>
+                        <span class="sm:hidden">Stok</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Container -->
+            <div class="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex-1 space-y-6">
+
+                <!-- ==================== TAB 1: DASHBOARD ==================== -->
+                <section id="view-dashboard" class="space-y-6">
+                    <!-- Summary Cards -->
+                    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-medium text-slate-500">Total Omzet</span>
+                                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="wallet" class="w-4 h-4"></i></div>
+                            </div>
+                            <p id="stat-omzet" class="text-base sm:text-lg font-bold text-slate-900 truncate">Rp 0</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Kecuali batal</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-medium text-slate-500">Total Modal</span>
+                                <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="coins" class="w-4 h-4"></i></div>
+                            </div>
+                            <p id="stat-modal" class="text-base sm:text-lg font-bold text-slate-900 truncate">Rp 0</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Sparepart & bahan</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-blue-600 to-slate-800 rounded-2xl p-4 text-white shadow-md shadow-blue-200/60">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-medium text-blue-100">Laba Bersih</span>
+                                <div class="w-8 h-8 rounded-lg bg-white/15 text-white flex items-center justify-center"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
+                            </div>
+                            <p id="stat-laba" class="text-base sm:text-lg font-bold truncate">Rp 0</p>
+                            <p class="text-[11px] text-blue-100/80 mt-0.5">Omzet - Modal</p>
+                        </div>
+                        <div onclick="switchTab('servis')" class="cursor-pointer bg-white hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 shadow-sm transition-colors">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-medium text-slate-500">Unit Servis</span>
+                                <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="layers" class="w-4 h-4"></i></div>
+                            </div>
+                            <p id="stat-unit" class="text-base sm:text-lg font-bold text-slate-900">0 Unit</p>
+                            <p id="stat-unit-sub" class="text-[11px] text-slate-400 mt-0.5">0 menunggu / proses</p>
+                        </div>
+                        <div onclick="switchTab('stok')" class="cursor-pointer col-span-2 md:col-span-1 bg-white hover:bg-rose-50/40 rounded-2xl p-4 border border-slate-200/80 shadow-sm transition-colors">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-medium text-slate-500">Stok Menipis</span>
+                                <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><i data-lucide="alert-triangle" class="w-4 h-4"></i></div>
+                            </div>
+                            <p id="stat-low-stock" class="text-base sm:text-lg font-bold text-rose-600">0 Item</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Klik untuk kelola stok</p>
+                        </div>
+                    </div>
+
+                    <!-- Quick Recent Services -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm">Transaksi Servis Terbaru</h3>
+                                <p class="text-xs text-slate-500">5 servis terakhir yang dicatat</p>
+                            </div>
+                            <button type="button" onclick="switchTab('servis')" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Lihat Semua &rarr;</button>
+                        </div>
+                        <div id="recent-services-list" class="divide-y divide-slate-100"></div>
+                        <div id="recent-services-empty" class="hidden py-10 text-center text-sm text-slate-400">Belum ada data servis.</div>
+                    </div>
+
+                    <!-- Low Stock Alert Card -->
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm">Peringatan Stok Menipis / Habis</h3>
+                                <p class="text-xs text-slate-500">Sparepart yang perlu segera di-restock</p>
+                            </div>
+                            <button type="button" onclick="switchTab('stok')" class="text-xs font-semibold text-blue-600 hover:text-blue-700">Kelola Stok &rarr;</button>
+                        </div>
+                        <div id="low-stock-list" class="divide-y divide-slate-100"></div>
+                        <div id="low-stock-empty" class="hidden py-8 text-center text-sm text-emerald-600 font-medium">Semua stok sparepart dalam kondisi aman!</div>
+                    </div>
+                </section>
+
+                <!-- ==================== TAB 2: DATA SERVIS ==================== -->
+                <section id="view-servis" class="hidden space-y-6">
+                    <!-- Search & Filter Bar -->
+                    <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="search-service" oninput="renderServices()" placeholder="Cari kode nota, nama, no. WA, tipe HP, atau kerusakan..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+                        </div>
+                        <div class="sm:w-52">
+                            <select id="filter-status" onchange="renderServices()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                                <option value="ALL">Semua Status</option>
+                                <option value="Proses">Proses</option>
+                                <option value="Menunggu Sparepart">Menunggu Sparepart</option>
+                                <option value="Selesai">Selesai</option>
+                                <option value="Diambil">Diambil</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Desktop Table View -->
+                    <div class="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3.5 px-4">Nota & Tanggal</th>
+                                        <th class="py-3.5 px-4">Pelanggan</th>
+                                        <th class="py-3.5 px-4">Tipe HP & Kerusakan</th>
+                                        <th class="py-3.5 px-4">Status</th>
+                                        <th class="py-3.5 px-4 text-right">Modal</th>
+                                        <th class="py-3.5 px-4 text-right">Harga</th>
+                                        <th class="py-3.5 px-4 text-right">Laba</th>
+                                        <th class="py-3.5 px-4 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="service-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                        <div id="service-empty-desktop" class="hidden py-12 text-center text-slate-400">
+                            <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-60"></i>
+                            <p class="font-semibold text-slate-600">Tidak ada data servis</p>
+                            <p class="text-xs mt-1">Klik tombol "Tambah Servis" untuk mencatat transaksi baru.</p>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Cards View -->
+                    <div id="service-cards-container" class="md:hidden space-y-3"></div>
+                    <div id="service-empty-mobile" class="md:hidden hidden bg-white rounded-2xl p-8 text-center border border-slate-200/80 text-slate-400">
+                        <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2 opacity-60"></i>
+                        <p class="font-semibold text-slate-600">Tidak ada data servis</p>
+                    </div>
+                </section>
+
+                <!-- ==================== TAB 3: STOK SPAREPART ==================== -->
+                <section id="view-stok" class="hidden space-y-6">
+                    <!-- Stock Summary Cards -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-slate-500 mb-1">Total Jenis Item</p>
+                            <p id="stock-stat-items" class="text-xl font-bold text-slate-900">0 Item</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-slate-500 mb-1">Total Unit Stok</p>
+                            <p id="stock-stat-units" class="text-xl font-bold text-blue-600">0 Pcs</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-slate-500 mb-1">Nilai Aset Modal</p>
+                            <p id="stock-stat-asset" class="text-xl font-bold text-slate-900 truncate">Rp 0</p>
+                        </div>
+                        <div class="bg-rose-50 rounded-2xl p-4 border border-rose-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-rose-700 mb-1">Stok Menipis / Habis</p>
+                            <p id="stock-stat-low" class="text-xl font-bold text-rose-600">0 Item</p>
+                        </div>
+                    </div>
+
+                    <!-- Stock Search & 8 Category Filter -->
+                    <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="search-part" oninput="renderParts()" placeholder="Cari kode SKU atau nama sparepart..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                        </div>
+                        <div id="part-category-pills" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+                    </div>
+
+                    <!-- Stock Table (Desktop) -->
+                    <div class="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3.5 px-4">SKU / Kode</th>
+                                        <th class="py-3.5 px-4">Nama Barang</th>
+                                        <th class="py-3.5 px-4">Kategori</th>
+                                        <th class="py-3.5 px-4 text-center">Stok</th>
+                                        <th class="py-3.5 px-4 text-center">Status</th>
+                                        <th class="py-3.5 px-4 text-right">Harga Modal</th>
+                                        <th class="py-3.5 px-4 text-right">Harga Jual</th>
+                                        <th class="py-3.5 px-4 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="part-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                        <div id="part-empty-desktop" class="hidden py-12 text-center text-slate-400">
+                            <p class="font-semibold text-slate-600">Tidak ada sparepart ditemukan</p>
+                        </div>
+                    </div>
+
+                    <!-- Stock Cards (Mobile) -->
+                    <div id="part-cards-container" class="md:hidden space-y-3"></div>
+                </section>
+
+                <!-- ==================== TAB 4: REKAP LAPORAN ==================== -->
+                <section id="view-rekap" class="hidden space-y-6">
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="inline-flex bg-slate-100 p-1 rounded-xl self-start">
+                            <button type="button" onclick="switchRekapMode('harian')" id="rekap-tab-harian" class="px-4 py-2 rounded-lg text-sm font-semibold bg-white text-blue-700 shadow-sm">Rekap Harian</button>
+                            <button type="button" onclick="switchRekapMode('bulanan')" id="rekap-tab-bulanan" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600">Rekap Bulanan</button>
+                        </div>
+
+                        <div id="rekap-filter-harian" class="flex items-center gap-2">
+                            <label class="text-xs font-semibold text-slate-500">Tanggal:</label>
+                            <input type="date" id="rekap-date-picker" onchange="renderRekap()" class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800">
+                        </div>
+
+                        <div id="rekap-filter-bulanan" class="hidden items-center gap-2">
+                            <select id="rekap-month-picker" onchange="renderRekap()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800">
+                                <option value="0">Januari</option><option value="1">Februari</option><option value="2">Maret</option>
+                                <option value="3">April</option><option value="4">Mei</option><option value="5">Juni</option>
+                                <option value="6">Juli</option><option value="7">Agustus</option><option value="8">September</option>
+                                <option value="9">Oktober</option><option value="10">November</option><option value="11">Desember</option>
+                            </select>
+                            <select id="rekap-year-picker" onchange="renderRekap()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800"></select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-slate-500 mb-1">Total Transaksi</p>
+                            <p id="rekap-count" class="text-xl font-bold text-slate-900">0 Unit</p>
+                            <p id="rekap-done" class="text-[11px] text-emerald-600 font-medium mt-0.5">0 selesai/diambil</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-slate-500 mb-1">Omzet Periode</p>
+                            <p id="rekap-omzet" class="text-xl font-bold text-blue-600">Rp 0</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+                            <p class="text-xs font-medium text-slate-500 mb-1">Modal Periode</p>
+                            <p id="rekap-modal" class="text-xl font-bold text-amber-600">Rp 0</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-4 text-white shadow-sm">
+                            <p class="text-xs font-medium text-emerald-100 mb-1">Laba Bersih</p>
+                            <p id="rekap-laba" class="text-xl font-bold">Rp 0</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+                        <h4 class="font-bold text-slate-900 text-sm mb-4">Grafik Perbandingan Omzet, Modal & Laba</h4>
+                        <div class="relative h-64 sm:h-72 w-full">
+                            <canvas id="rekapChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100">
+                            <h4 class="font-bold text-slate-900 text-sm">Rincian Transaksi (<span id="rekap-label">-</span>)</h4>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                        <th class="py-3 px-4">Waktu & Nota</th>
+                                        <th class="py-3 px-4">Pelanggan</th>
+                                        <th class="py-3 px-4">Perangkat</th>
+                                        <th class="py-3 px-4">Status</th>
+                                        <th class="py-3 px-4 text-right">Modal</th>
+                                        <th class="py-3 px-4 text-right">Harga</th>
+                                        <th class="py-3 px-4 text-right">Laba</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rekap-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
+                        <div id="rekap-empty" class="hidden py-10 text-center text-sm text-slate-400">Belum ada transaksi pada periode ini.</div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+
+        <!-- Mobile Bottom Navigation (4 Tabs) -->
+        <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 h-16 px-2 flex items-center justify-around z-30 no-print">
+            <button type="button" onclick="switchTab('dashboard')" id="mnav-dashboard" class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-slate-500 bottom-nav-active">
+                <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                <span class="text-[10px] font-semibold">Dashboard</span>
+            </button>
+            <button type="button" onclick="switchTab('servis')" id="mnav-servis" class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-slate-500">
+                <i data-lucide="wrench" class="w-5 h-5"></i>
+                <span class="text-[10px] font-semibold">Servis</span>
+            </button>
+            <button type="button" onclick="switchTab('stok')" id="mnav-stok" class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-slate-500 relative">
+                <i data-lucide="package" class="w-5 h-5"></i>
+                <span class="text-[10px] font-semibold">Stok</span>
+                <span id="mobile-low-stock-dot" class="hidden absolute top-2 right-1/4 w-2 h-2 rounded-full bg-rose-500"></span>
+            </button>
+            <button type="button" onclick="switchTab('rekap')" id="mnav-rekap" class="flex flex-col items-center justify-center gap-0.5 flex-1 h-full text-slate-500">
+                <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                <span class="text-[10px] font-semibold">Rekap</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- ==================== MODAL: TAMBAH / EDIT SERVIS ==================== -->
+    <div id="service-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm no-print">
+        <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 id="service-modal-title" class="font-bold text-slate-900 text-lg">Tambah Data Servis</h3>
+                <button type="button" onclick="closeServiceModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="service-form" onsubmit="return false;" class="p-6 overflow-y-auto space-y-4">
+                <input type="hidden" id="srv-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Kode Nota (Otomatis)</label>
+                        <input type="text" id="srv-nota" class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-mono font-bold text-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Tanggal & Jam</label>
+                        <input type="datetime-local" id="srv-datetime" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Pelanggan *</label>
+                        <input type="text" id="srv-nama" placeholder="Contoh: Budi Santoso" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">No. HP / WhatsApp *</label>
+                        <input type="tel" id="srv-wa" placeholder="Contoh: 081234567890" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Tipe HP / Perangkat *</label>
+                        <input type="text" id="srv-perangkat" placeholder="Contoh: iPhone 11 / Redmi Note 12" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Status Servis</label>
+                        <select id="srv-status" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                            <option value="Proses">Proses</option>
+                            <option value="Menunggu Sparepart">Menunggu Sparepart</option>
+                            <option value="Selesai">Selesai</option>
+                            <option value="Diambil">Diambil</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Kerusakan / Tindakan *</label>
+                    <textarea id="srv-kerusakan" rows="2" placeholder="Contoh: Ganti LCD retak / Konektor cas rusak" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 resize-none"></textarea>
+                </div>
+
+                <!-- Sparepart Picker -->
+                <div id="part-picker-box" class="bg-blue-50/70 border border-blue-200/80 rounded-xl p-3.5 space-y-2">
+                    <label class="block text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                        <i data-lucide="package" class="w-3.5 h-3.5"></i>
+                        <span>Pilih Sparepart dari Stok (Opsional)</span>
+                    </label>
+                    <select id="srv-part-id" onchange="onSelectSparepartForService()" class="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm">
+                        <option value="">-- Tanpa potong stok sparepart --</option>
+                    </select>
+                    <p class="text-[11px] text-blue-700">Saat servis baru disimpan, modal otomatis terisi &amp; stok sparepart berkurang 1 pcs.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Modal (Rp)</label>
+                        <input type="number" id="srv-modal" min="0" value="0" oninput="calcServiceProfit()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Harga Servis (Rp)</label>
+                        <input type="number" id="srv-biaya" min="0" value="0" oninput="calcServiceProfit()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Laba Bersih (Otomatis)</label>
+                        <div id="srv-laba-preview" class="w-full px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-sm font-bold text-emerald-700">Rp 0</div>
+                    </div>
+                </div>
+
+                <p id="srv-error-msg" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+
+                <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeServiceModal()" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
+                    <button type="button" id="btn-save-service" onclick="saveService()" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-200 active:scale-95 transition-all">Simpan Servis</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: TAMBAH / EDIT SPAREPART ==================== -->
+    <div id="part-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm no-print">
+        <div class="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 id="part-modal-title" class="font-bold text-slate-900 text-lg">Tambah Sparepart</h3>
+                <button type="button" onclick="closePartModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="part-form" onsubmit="return false;" class="p-6 overflow-y-auto space-y-4">
+                <input type="hidden" id="part-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Kode / SKU *</label>
+                        <input type="text" id="part-sku" placeholder="LCD-IP11" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Kategori *</label>
+                        <select id="part-kategori" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium">
+                            <option value="LCD">LCD</option>
+                            <option value="Baterai">Baterai</option>
+                            <option value="Konektor Cas">Konektor Cas</option>
+                            <option value="IC/Mesin">IC/Mesin</option>
+                            <option value="Kaca/OCA">Kaca/OCA</option>
+                            <option value="Speaker/Mic">Speaker/Mic</option>
+                            <option value="Kamera">Kamera</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Barang *</label>
+                    <input type="text" id="part-nama" placeholder="Contoh: LCD iPhone 11 GX OLED" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Jumlah Stok *</label>
+                        <input type="number" id="part-stok" min="0" value="1" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Batas Min. Stok *</label>
+                        <input type="number" id="part-min" min="0" value="2" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Harga Modal (Rp)</label>
+                        <input type="number" id="part-modal" min="0" value="0" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Harga Jual (Rp)</label>
+                        <input type="number" id="part-jual" min="0" value="0" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                    </div>
+                </div>
+
+                <p id="part-error-msg" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+
+                <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closePartModal()" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
+                    <button type="button" id="btn-save-part" onclick="savePart()" class="px-6 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-900 text-white active:scale-95 transition-all">Simpan Sparepart</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: PENGATURAN TOKO & BACKUP ==================== -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm no-print">
+        <div class="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <h3 class="font-bold text-slate-900 text-lg">Pengaturan Toko & Backup</h3>
+                <button type="button" onclick="closeSettingsModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-6">
+                <form id="settings-form" onsubmit="return false;" class="space-y-4">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Identitas Toko (Untuk Nota & PDF)</h4>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Toko *</label>
+                        <input type="text" id="set-nama" placeholder="SMART CELL" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">No. WhatsApp Toko</label>
+                        <input type="text" id="set-wa" placeholder="0812-3456-7890" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Alamat Toko</label>
+                        <input type="text" id="set-alamat" placeholder="Jl. Raya Utama No. 12" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Catatan Kaki Nota / Garansi</label>
+                        <input type="text" id="set-garansi" placeholder="Garansi servis berlaku 7 hari." class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="button" id="btn-save-settings" onclick="saveSettings()" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white active:scale-95 transition-all">Simpan Pengaturan</button>
+                    </div>
+                </form>
+    <!-- ==================== FIREBASE CLOUD SYNC + LOCALSTORAGE FALLBACK ==================== -->
+    <script>
+        (function() {
+            // Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyBXCVyVnxFu4lPehq_q8gIcjXv3LsD_bYY",
+  authDomain: "smart-cell-servis.firebaseapp.com",
+  projectId: "smart-cell-servis",
+  storageBucket: "smart-cell-servis.firebasestorage.app",
+  messagingSenderId: "574397048458",
+  appId: "1:574397048458:web:a81f9165f43410bf632f73"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+
+
+            let db = null;
+            let cloudEnabled = false;
+
+            function setSyncStatus(state, text) {
+                const dotClassMap = {
+                    online: 'bg-emerald-500',
+                    syncing: 'bg-blue-500 sync-dot-pulse',
+                    connecting: 'bg-amber-500 sync-dot-pulse',
+                    offline: 'bg-slate-400'
+                };
+                const cls = dotClassMap[state] || 'bg-emerald-500';
+                const dd = document.getElementById('sync-dot-desktop');
+                const dt = document.getElementById('sync-text-desktop');
+                const dm = document.getElementById('sync-dot-mobile');
+                const mt = document.getElementById('sync-text-mobile');
+                if (dd) dd.className = `w-2.5 h-2.5 rounded-full ${cls}`;
+                if (dt) dt.textContent = text;
+                if (dm) dm.className = `w-2 h-2 rounded-full ${cls}`;
+                if (mt) mt.textContent = text;
+            }
+
+            // Storage Keys
+            const LS_SERVICES = 'smart_cell_services_v4';
+            const LS_PARTS = 'smart_cell_parts_v4';
+            const LS_SETTINGS = 'smart_cell_settings_v4';
+
+            // 8 Sparepart Categories
+            const CATEGORIES = [
+                'Semua', 'LCD', 'Baterai', 'Konektor Cas',
+                'IC/Mesin', 'Kaca/OCA', 'Speaker/Mic', 'Kamera', 'Lainnya'
+            ];
+
+            // Date Helpers
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+            // App State
+            let services = [];
+            let parts = [];
+            let settings = {
+                nama: 'SMART CELL',
+                wa: '0812-3456-7890',
+                alamat: 'Pusat Servis HP & Sparepart',
+                garansi: 'Garansi servis berlaku 7 hari.'
+            };
+            let activePartCategory = 'Semua';
+            let rekapMode = 'harian';
+            let pendingDelete = { type: null, id: null };
+            let activePrintServiceId = null;
+            let rekapChart = null;
+            let toastTimer = null;
+
+            // Default Sample Data
+            function defaultParts() {
+                return [
+                    { id: 'pt-1', sku: 'LCD-IP11', nama: 'LCD iPhone 11 GX OLED', kategori: 'LCD', stok: 4, minStok: 2, modal: 320000, jual: 550000 },
+                    { id: 'pt-2', sku: 'BAT-A52', nama: 'Baterai Samsung A52 Original', kategori: 'Baterai', stok: 1, minStok: 2, modal: 95000, jual: 185000 },
+                    { id: 'pt-3', sku: 'KON-TC01', nama: 'Konektor Cas Type-C Universal', kategori: 'Konektor Cas', stok: 12, minStok: 5, modal: 12000, jual: 65000 },
+                    { id: 'pt-4', sku: 'SPK-RN12', nama: 'Speaker Buzzer Redmi Note 12', kategori: 'Speaker/Mic', stok: 0, minStok: 2, modal: 25000, jual: 75000 }
+                ];
+            }
+            function defaultServices() {
+                return [
+                    { id: 'sv-1', nota: `SC-${todayStr.replace(/-/g,'')}-001`, datetime: `${todayStr}T09:30`, nama: 'Andi Wijaya', wa: '081234567890', perangkat: 'iPhone 11', kerusakan: 'LCD pecah bergaris, ganti LCD GX OLED', status: 'Selesai', modal: 320000, biaya: 550000, partId: 'pt-1', partName: 'LCD iPhone 11 GX OLED' },
+                    { id: 'sv-2', nota: `SC-${todayStr.replace(/-/g,'')}-002`, datetime: `${todayStr}T11:15`, nama: 'Siti Rahma', wa: '085611223344', perangkat: 'Samsung A52', kerusakan: 'Baterai kembung & cepat habis', status: 'Proses', modal: 95000, biaya: 200000, partId: 'pt-2', partName: 'Baterai Samsung A52 Original' },
+                    { id: 'sv-3', nota: `SC-${todayStr.replace(/-/g,'')}-003`, datetime: `${todayStr}T13:45`, nama: 'Rizky Pratama', wa: '087899001122', perangkat: 'Redmi Note 12', kerusakan: 'Tidak bisa dicharge (ganti konektor)', status: 'Diambil', modal: 12000, biaya: 85000, partId: 'pt-3', partName: 'Konektor Cas Type-C Universal' }
+                ];
+            }
+
+            // Safe LocalStorage Load & Save
+            function loadAllData() {
+                try {
+                    const s = JSON.parse(localStorage.getItem(LS_SERVICES) || 'null');
+                    const p = JSON.parse(localStorage.getItem(LS_PARTS) || 'null');
+                    const st = JSON.parse(localStorage.getItem(LS_SETTINGS) || 'null');
+                    services = Array.isArray(s) ? s : defaultServices();
+                    parts = Array.isArray(p) ? p : defaultParts();
+                    if (st && typeof st === 'object') settings = { ...settings, ...st };
+                    persistAll();
+                } catch (err) {
+                    services = defaultServices();
+                    parts = defaultParts();
+                }
+            }
+            function persistAll() {
+                try {
+                    localStorage.setItem(LS_SERVICES, JSON.stringify(services));
+                    localStorage.setItem(LS_PARTS, JSON.stringify(parts));
+                    localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+                } catch (err) {
+                    console.warn('Gagal menulis localStorage:', err);
+                }
+            }
+
+            // Firebase Cloud Firestore Sync Helpers
+            function initFirebaseCloud() {
+                try {
+                    if (!window.firebase || !firebase.firestore) {
+                        setSyncStatus('offline', 'Offline (Lokal)');
+                        return;
+                    }
+                    if (!firebase.apps.length) {
+                        firebase.initializeApp(firebaseConfig);
+                    }
+                    db = firebase.firestore();
+                    cloudEnabled = true;
+                    setSyncStatus('connecting', 'Menghubungkan...');
+
+                    // Real-time Listener: services
+                    db.collection('services').onSnapshot(snapshot => {
+                        if (!snapshot.empty) {
+                            const remote = [];
+                            snapshot.forEach(doc => remote.push({ id: doc.id, ...doc.data() }));
+                            remote.sort((a, b) => String(b.datetime || '').localeCompare(String(a.datetime || '')));
+                            services = remote;
+                            persistAll();
+                            refreshAll();
+                        }
+                        setSyncStatus('online', 'Online • Tersinkron');
+                    }, err => {
+                        console.warn('Firestore services listener error:', err);
+                        setSyncStatus('offline', 'Offline (Lokal)');
+                    });
+
+                    // Real-time Listener: spareparts
+                    db.collection('spareparts').onSnapshot(snapshot => {
+                        if (!snapshot.empty) {
+                            const remote = [];
+                            snapshot.forEach(doc => remote.push({ id: doc.id, ...doc.data() }));
+                            parts = remote;
+                            persistAll();
+                            refreshAll();
+                        }
+                        setSyncStatus('online', 'Online • Tersinkron');
+                    }, err => {
+                        console.warn('Firestore spareparts listener error:', err);
+                    });
+
+                    // Real-time Listener: settings
+                    db.collection('settings').doc('store_profile').onSnapshot(doc => {
+                        if (doc.exists) {
+                            settings = { ...settings, ...doc.data() };
+                            persistAll();
+                            refreshAll();
+                        }
+                    }, err => {
+                        console.warn('Firestore settings listener error:', err);
+                    });
+
+                    // Network status listeners
+                    window.addEventListener('online', () => setSyncStatus('online', 'Online • Tersinkron'));
+                    window.addEventListener('offline', () => setSyncStatus('offline', 'Offline (Lokal)'));
+                } catch (err) {
+                    console.warn('Firebase init error:', err);
+                    cloudEnabled = false;
+                    setSyncStatus('offline', 'Offline (Lokal)');
+                }
+            }
+
+            async function cloudSet(colName, id, data) {
+                if (!cloudEnabled || !db || !id) return;
+                setSyncStatus('syncing', 'Menyimpan...');
+                try {
+                    await db.collection(colName).doc(id).set(data, { merge: true });
+                    setSyncStatus('online', 'Online • Tersinkron');
+                } catch (err) {
+                    console.warn('Cloud set error:', err);
+                    setSyncStatus('offline', 'Tersimpan Lokal');
+                }
+            }
+
+            async function cloudDelete(colName, id) {
+                if (!cloudEnabled || !db || !id) return;
+                setSyncStatus('syncing', 'Menghapus...');
+                try {
+                    await db.collection(colName).doc(id).delete();
+                    setSyncStatus('online', 'Online • Tersinkron');
+                } catch (err) {
+                    console.warn('Cloud delete error:', err);
+                    setSyncStatus('offline', 'Offline (Lokal)');
+                }
+            }
+            function persistAll() {
+                try {
+                    localStorage.setItem(LS_SERVICES, JSON.stringify(services));
+                    localStorage.setItem(LS_PARTS, JSON.stringify(parts));
+                    localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+                } catch (err) {
+                    console.warn('Gagal menulis localStorage:', err);
+                }
+            }
+
+            // Helpers
+            function formatRp(num) {
+                return 'Rp ' + (Number(num) || 0).toLocaleString('id-ID');
+            }
+            function escapeHtml(str) {
+                return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+            }
+            function safeIcons() {
+                try { if (window.lucide && typeof lucide.createIcons === 'function') lucide.createIcons(); } catch (e) {}
+            }
+
+            window.showToast = function(msg, isError = false) {
+                const toast = document.getElementById('toast');
+                const msgEl = document.getElementById('toast-message');
+                const iconEl = document.getElementById('toast-icon');
+                if (!toast || !msgEl) return;
+                msgEl.textContent = msg;
+                toast.className = `fixed top-20 right-4 z-[70] flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-sm font-semibold no-print ${isError ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`;
+                if (iconEl) {
+                    iconEl.setAttribute('data-lucide', isError ? 'alert-circle' : 'check-circle-2');
+                    iconEl.className = 'w-4 h-4 text-white';
+                }
+                safeIcons();
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 2800);
+            };
+
+            function serviceBadge(st) {
+                const map = {
+                    'Proses': 'bg-blue-50 text-blue-700 border-blue-200',
+                    'Menunggu Sparepart': 'bg-amber-50 text-amber-700 border-amber-200',
+                    'Selesai': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    'Diambil': 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                };
+                return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${map[st] || map['Proses']}">${escapeHtml(st)}</span>`;
+            }
+            function stockBadge(stok, minStok) {
+                if (stok <= 0) return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Habis</span>`;
+                if (stok <= minStok) return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Menipis</span>`;
+                return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">Aman</span>`;
+            }
+            function buildWaUrl(s) {
+                let ph = String(s.wa || '').replace(/[^0-9]/g, '');
+                if (ph.startsWith('0')) ph = '62' + ph.slice(1);
+                else if (ph.startsWith('8')) ph = '62' + ph;
+                const msg =
+`Halo Kak *${s.nama}*,
+Berikut update nota servis di *${settings.nama}*:
+
+📋 *Kode Nota:* ${s.nota}
+📱 *Tipe HP:* ${s.perangkat}
+🔧 *Kerusakan:* ${s.kerusakan}
+📌 *Status:* *${s.status}*
+💰 *Total Biaya:* ${formatRp(s.biaya)}
+
+Terima kasih telah mempercayakan perangkat Anda di *${settings.nama}*! 🙏`;
+                return `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`;
+            }
+
+            // Refresh All Views
+            function refreshAll() {
+                document.getElementById('brand-name-sidebar').textContent = settings.nama || 'SMART CELL';
+                renderDashboard();
+                renderServices();
+                renderParts();
+                renderRekap();
+                safeIcons();
+            }
+
+            // ==================== RENDER DASHBOARD ====================
+            function renderDashboard() {
+                let omzet = 0, modal = 0, active = 0;
+                services.forEach(s => {
+                    omzet += Number(s.biaya) || 0;
+                    modal += Number(s.modal) || 0;
+                    if (s.status === 'Menunggu Sparepart' || s.status === 'Proses') active++;
+                });
+                const lowItems = parts.filter(p => (Number(p.stok) || 0) <= (Number(p.minStok) || 0));
+
+                document.getElementById('stat-omzet').textContent = formatRp(omzet);
+                document.getElementById('stat-modal').textContent = formatRp(modal);
+                document.getElementById('stat-laba').textContent = formatRp(omzet - modal);
+                document.getElementById('stat-unit').textContent = `${services.length} Unit`;
+                document.getElementById('stat-unit-sub').textContent = `${active} menunggu / proses`;
+                document.getElementById('stat-low-stock').textContent = `${lowItems.length} Item`;
+
+                const badge = document.getElementById('sidebar-low-stock-badge');
+                const mDot = document.getElementById('mobile-low-stock-dot');
+                if (lowItems.length > 0) {
+                    badge.textContent = lowItems.length;
+                    badge.classList.remove('hidden');
+                    mDot.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                    mDot.classList.add('hidden');
+                }
+
+                // Recent 5 Services
+                const recentBox = document.getElementById('recent-services-list');
+                const recentEmpty = document.getElementById('recent-services-empty');
+                recentBox.innerHTML = '';
+                const recent = services.slice(0, 5);
+                recentEmpty.classList.toggle('hidden', recent.length > 0);
+                recent.forEach(s => {
+                    const row = document.createElement('div');
+                    row.className = 'px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50';
+                    row.innerHTML = `
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-xs font-bold text-blue-700">${escapeHtml(s.nota)}</span>
+                                ${serviceBadge(s.status)}
+                            </div>
+                            <p class="font-semibold text-sm text-slate-900 mt-0.5 truncate">${escapeHtml(s.nama)} — ${escapeHtml(s.perangkat)}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="font-bold text-sm text-slate-900">${formatRp(s.biaya)}</div>
+                            <div class="text-[11px] font-semibold text-emerald-600">Laba ${formatRp((Number(s.biaya)||0)-(Number(s.modal)||0))}</div>
+                        </div>`;
+                    recentBox.appendChild(row);
+                });
+
+                // Low Stock List
+                const lowBox = document.getElementById('low-stock-list');
+                const lowEmpty = document.getElementById('low-stock-empty');
+                lowBox.innerHTML = '';
+                lowEmpty.classList.toggle('hidden', lowItems.length > 0);
+                lowItems.forEach(p => {
+                    const row = document.createElement('div');
+                    row.className = 'px-5 py-3 flex items-center justify-between gap-3';
+                    row.innerHTML = `
+                        <div>
+                            <div class="font-semibold text-sm text-slate-900">${escapeHtml(p.nama)}</div>
+                            <div class="text-xs text-slate-500">${escapeHtml(p.sku)} • ${escapeHtml(p.kategori)}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            ${stockBadge(p.stok, p.minStok)}
+                            <span class="font-bold text-sm text-slate-800">${p.stok} pcs</span>
+                            <button type="button" onclick="adjustStock('${p.id}', 1)" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100">+1</button>
+                        </div>`;
+                    lowBox.appendChild(row);
+                });
+            }
+
+            // ==================== RENDER DATA SERVIS ====================
+            window.renderServices = function() {
+                const q = (document.getElementById('search-service').value || '').trim().toLowerCase();
+                const fSt = document.getElementById('filter-status').value;
+                const list = services.filter(s => {
+                    const okSt = fSt === 'ALL' || s.status === fSt;
+                    const okQ = !q || [s.nota, s.nama, s.wa, s.perangkat, s.kerusakan].some(v => String(v || '').toLowerCase().includes(q));
+                    return okSt && okQ;
+                });
+
+                const tbody = document.getElementById('service-table-body');
+                const cards = document.getElementById('service-cards-container');
+                tbody.innerHTML = ''; cards.innerHTML = '';
+
+                document.getElementById('service-empty-desktop').classList.toggle('hidden', list.length > 0);
+                document.getElementById('service-empty-mobile').classList.toggle('hidden', list.length > 0);
+
+                list.forEach(s => {
+                    const laba = (Number(s.biaya)||0) - (Number(s.modal)||0);
+                    const tgl = String(s.datetime || '').replace('T', ' ');
+                    const waUrl = buildWaUrl(s);
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/80 transition-colors';
+                    tr.innerHTML = `
+                        <td class="py-3.5 px-4 align-top">
+                            <div class="font-mono font-bold text-xs text-blue-700">${escapeHtml(s.nota)}</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(tgl)}</div>
+                        </td>
+                        <td class="py-3.5 px-4 align-top">
+                            <div class="font-semibold text-slate-900">${escapeHtml(s.nama)}</div>
+                            <div class="text-xs text-slate-500">${escapeHtml(s.wa)}</div>
+                        </td>
+                        <td class="py-3.5 px-4 align-top max-w-xs">
+                            <div class="font-semibold text-slate-800">${escapeHtml(s.perangkat)}</div>
+                            <div class="text-xs text-slate-500">${escapeHtml(s.kerusakan)}</div>
+                            ${s.partName ? `<div class="text-[10px] font-semibold text-blue-600 mt-0.5">Part: ${escapeHtml(s.partName)}</div>` : ''}
+                        </td>
+                        <td class="py-3.5 px-4 align-top">${serviceBadge(s.status)}</td>
+                        <td class="py-3.5 px-4 align-top text-right text-slate-600">${formatRp(s.modal)}</td>
+                        <td class="py-3.5 px-4 align-top text-right font-semibold text-slate-900">${formatRp(s.biaya)}</td>
+                        <td class="py-3.5 px-4 align-top text-right font-bold ${laba>=0?'text-emerald-600':'text-rose-600'}">${formatRp(laba)}</td>
+                        <td class="py-3.5 px-4 align-top">
+                            <div class="flex items-center justify-center gap-1">
+                                <a href="${waUrl}" target="_blank" title="Kirim WA" class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white"><i data-lucide="message-circle" class="w-4 h-4"></i></a>
+                                <button type="button" onclick="openPrintModal('${s.id}')" title="Cetak Nota" class="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-800 hover:text-white"><i data-lucide="printer" class="w-4 h-4"></i></button>
+                                <button type="button" onclick="openEditServiceModal('${s.id}')" title="Edit" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                <button type="button" onclick="askDelete('service','${s.id}','Nota ${escapeHtml(s.nota)}')" title="Hapus" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </td>`;
+                    tbody.appendChild(tr);
+
+                    const card = document.createElement('div');
+                    card.className = 'bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-3';
+                    card.innerHTML = `
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <div class="font-mono font-bold text-xs text-blue-700">${escapeHtml(s.nota)}</div>
+                                <div class="text-[11px] text-slate-400">${escapeHtml(tgl)}</div>
+                            </div>
+                            ${serviceBadge(s.status)}
+                        </div>
+                        <div>
+                            <div class="font-bold text-slate-900">${escapeHtml(s.nama)} <span class="font-normal text-xs text-slate-400">• ${escapeHtml(s.wa)}</span></div>
+                            <div class="text-sm font-semibold text-slate-800 mt-0.5">${escapeHtml(s.perangkat)}</div>
+                            <div class="text-xs text-slate-500">${escapeHtml(s.kerusakan)}</div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                            <div><span class="text-slate-400 block">Modal</span><span class="font-semibold">${formatRp(s.modal)}</span></div>
+                            <div><span class="text-slate-400 block">Harga</span><span class="font-bold text-slate-900">${formatRp(s.biaya)}</span></div>
+                            <div class="text-right"><span class="text-slate-400 block">Laba</span><span class="font-bold ${laba>=0?'text-emerald-600':'text-rose-600'}">${formatRp(laba)}</span></div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-1.5 pt-1">
+                            <a href="${waUrl}" target="_blank" class="flex items-center justify-center gap-1 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i>WA</a>
+                            <button type="button" onclick="openPrintModal('${s.id}')" class="flex items-center justify-center gap-1 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold"><i data-lucide="printer" class="w-3.5 h-3.5"></i>Nota</button>
+                            <button type="button" onclick="openEditServiceModal('${s.id}')" class="flex items-center justify-center gap-1 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button>
+                            <button type="button" onclick="askDelete('service','${s.id}','Nota ${escapeHtml(s.nota)}')" class="flex items-center justify-center gap-1 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>`;
+                    cards.appendChild(card);
+                });
+                safeIcons();
+            };
+
+            // ==================== RENDER SPAREPART ====================
+            function renderCategoryPills() {
+                const box = document.getElementById('part-category-pills');
+                box.innerHTML = '';
+                CATEGORIES.forEach(cat => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    const active = cat === activePartCategory;
+                    btn.className = `px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${active ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+                    btn.textContent = cat;
+                    btn.onclick = () => { activePartCategory = cat; renderCategoryPills(); renderParts(); };
+                    box.appendChild(btn);
+                });
+            }
+
+            window.renderParts = function() {
+                let totalUnits = 0, assetVal = 0, lowCount = 0;
+                parts.forEach(p => {
+                    const st = Number(p.stok) || 0;
+                    totalUnits += st;
+                    assetVal += st * (Number(p.modal) || 0);
+                    if (st <= (Number(p.minStok) || 0)) lowCount++;
+                });
+                document.getElementById('stock-stat-items').textContent = `${parts.length} Item`;
+                document.getElementById('stock-stat-units').textContent = `${totalUnits} Pcs`;
+                document.getElementById('stock-stat-asset').textContent = formatRp(assetVal);
+                document.getElementById('stock-stat-low').textContent = `${lowCount} Item`;
+
+                const q = (document.getElementById('search-part').value || '').trim().toLowerCase();
+                const list = parts.filter(p => {
+                    const okCat = activePartCategory === 'Semua' || p.kategori === activePartCategory;
+                    const okQ = !q || String(p.nama||'').toLowerCase().includes(q) || String(p.sku||'').toLowerCase().includes(q);
+                    return okCat && okQ;
+                });
+
+                const tbody = document.getElementById('part-table-body');
+                const cards = document.getElementById('part-cards-container');
+                tbody.innerHTML = ''; cards.innerHTML = '';
+                document.getElementById('part-empty-desktop').classList.toggle('hidden', list.length > 0);
+
+                list.forEach(p => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50/80';
+                    tr.innerHTML = `
+                        <td class="py-3 px-4 font-mono text-xs font-bold text-slate-700">${escapeHtml(p.sku)}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(p.nama)}</td>
+                        <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(p.kategori)}</td>
+                        <td class="py-3 px-4">
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button type="button" onclick="adjustStock('${p.id}', -1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">-</button>
+                                <span class="w-8 text-center font-bold">${p.stok}</span>
+                                <button type="button" onclick="adjustStock('${p.id}', 1)" class="w-6 h-6 rounded-md bg-blue-50 hover:bg-blue-100 font-bold text-blue-700">+</button>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-center">${stockBadge(p.stok, p.minStok)}</td>
+                        <td class="py-3 px-4 text-right text-slate-600">${formatRp(p.modal)}</td>
+                        <td class="py-3 px-4 text-right font-semibold text-slate-900">${formatRp(p.jual)}</td>
+                        <td class="py-3 px-4 text-center">
+                            <div class="flex items-center justify-center gap-1">
+                                <button type="button" onclick="openEditPartModal('${p.id}')" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                <button type="button" onclick="askDelete('part','${p.id}','Sparepart ${escapeHtml(p.nama)}')" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </td>`;
+                    tbody.appendChild(tr);
+
+                    const card = document.createElement('div');
+                    card.className = 'bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5';
+                    card.innerHTML = `
+                        <div class="flex items-start justify-between">
+                            <div>
+                                <span class="font-mono text-[11px] font-bold text-blue-600">${escapeHtml(p.sku)}</span>
+                                <h4 class="font-bold text-slate-900 text-sm">${escapeHtml(p.nama)}</h4>
+                                <p class="text-xs text-slate-500">${escapeHtml(p.kategori)}</p>
+                            </div>
+                            ${stockBadge(p.stok, p.minStok)}
+                        </div>
+                        <div class="text-xs pt-2 border-t border-slate-100">
+                            Modal: <span class="font-semibold">${formatRp(p.modal)}</span> • Jual: <span class="font-bold text-slate-900">${formatRp(p.jual)}</span>
+                        </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="adjustStock('${p.id}', -1)" class="w-8 h-8 rounded-lg bg-slate-100 font-bold text-slate-800">-1</button>
+                                <span class="font-bold text-sm px-2">${p.stok} Pcs</span>
+                                <button type="button" onclick="adjustStock('${p.id}', 1)" class="w-8 h-8 rounded-lg bg-blue-50 font-bold text-blue-700">+1</button>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="openEditPartModal('${p.id}')" class="p-2 rounded-lg bg-blue-50 text-blue-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                <button type="button" onclick="askDelete('part','${p.id}','Sparepart ${escapeHtml(p.nama)}')" class="p-2 rounded-lg bg-rose-50 text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                            </div>
+                        </div>`;
+                    cards.appendChild(card);
+                });
+                safeIcons();
+            };
+
+            window.adjustStock = function(id, delta) {
+                const p = parts.find(x => x.id === id);
+                if (!p) return;
+                p.stok = Math.max(0, (Number(p.stok) || 0) + delta);
+                persistAll();
+                cloudSet('spareparts', p.id, p);
+                refreshAll();
+                showToast(`Stok ${p.nama} diperbarui: ${p.stok} pcs`);
+            };
+
+            // ==================== TAB NAVIGATION ====================
+            window.switchTab = function(tab) {
+                ['dashboard', 'servis', 'stok', 'rekap'].forEach(t => {
+                    document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+                    document.getElementById(`nav-${t}`).classList.toggle('nav-active', t === tab);
+                    document.getElementById(`mnav-${t}`).classList.toggle('bottom-nav-active', t === tab);
+                });
+                const titles = {
+                    dashboard: 'Dashboard Ringkasan',
+                    servis: 'Data Servis Pelanggan',
+                    stok: 'Kategori & Stok Sparepart',
+                    rekap: 'Rekap Laporan (Harian & Bulanan)'
+                };
+                document.getElementById('page-title').textContent = titles[tab];
+                document.getElementById('header-btn-service').classList.toggle('hidden', tab === 'stok');
+                document.getElementById('header-btn-service').classList.toggle('inline-flex', tab !== 'stok');
+                document.getElementById('header-btn-part').classList.toggle('hidden', tab !== 'stok');
+                document.getElementById('header-btn-part').classList.toggle('inline-flex', tab === 'stok');
+                if (tab === 'rekap') renderRekap();
+                safeIcons();
+            };
+
+            // ==================== REKAP LAPORAN ====================
+            window.switchRekapMode = function(mode) {
+                rekapMode = mode;
+                const isH = mode === 'harian';
+                document.getElementById('rekap-tab-harian').className = isH ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-white text-blue-700 shadow-sm' : 'px-4 py-2 rounded-lg text-sm font-semibold text-slate-600';
+                document.getElementById('rekap-tab-bulanan').className = !isH ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-white text-blue-700 shadow-sm' : 'px-4 py-2 rounded-lg text-sm font-semibold text-slate-600';
+                document.getElementById('rekap-filter-harian').classList.toggle('hidden', !isH);
+                document.getElementById('rekap-filter-harian').classList.toggle('flex', isH);
+                document.getElementById('rekap-filter-bulanan').classList.toggle('hidden', isH);
+                document.getElementById('rekap-filter-bulanan').classList.toggle('flex', !isH);
+                renderRekap();
+            };
+
+            window.renderRekap = function() {
+                let filtered = [], label = '';
+                if (rekapMode === 'harian') {
+                    const d = document.getElementById('rekap-date-picker').value;
+                    label = d;
+                    filtered = services.filter(s => String(s.datetime || '').startsWith(d));
+                } else {
+                    const m = parseInt(document.getElementById('rekap-month-picker').value, 10);
+                    const y = parseInt(document.getElementById('rekap-year-picker').value, 10);
+                    const prefix = `${y}-${pad(m + 1)}`;
+                    label = `${document.getElementById('rekap-month-picker').options[m].text} ${y}`;
+                    filtered = services.filter(s => String(s.datetime || '').startsWith(prefix));
+                }
+                document.getElementById('rekap-label').textContent = label;
+
+                let omzet = 0, modal = 0, done = 0;
+                filtered.forEach(s => {
+                    if (s.status !== 'Batal') {
+                        omzet += Number(s.biaya) || 0;
+                        modal += Number(s.modal) || 0;
+                    }
+                    if (s.status === 'Selesai' || s.status === 'Diambil') done++;
+                });
+                document.getElementById('rekap-count').textContent = `${filtered.length} Unit`;
+                document.getElementById('rekap-done').textContent = `${done} selesai / diambil`;
+                document.getElementById('rekap-omzet').textContent = formatRp(omzet);
+                document.getElementById('rekap-modal').textContent = formatRp(modal);
+                document.getElementById('rekap-laba').textContent = formatRp(omzet - modal);
+
+                const tbody = document.getElementById('rekap-table-body');
+                tbody.innerHTML = '';
+                document.getElementById('rekap-empty').classList.toggle('hidden', filtered.length > 0);
+                filtered.forEach(s => {
+                    const laba = (Number(s.biaya)||0) - (Number(s.modal)||0);
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td class="py-3 px-4"><div class="font-mono font-bold text-xs text-blue-700">${escapeHtml(s.nota)}</div><div class="text-[11px] text-slate-400">${escapeHtml(String(s.datetime||'').replace('T',' '))}</div></td>
+                        <td class="py-3 px-4 font-medium">${escapeHtml(s.nama)}</td>
+                        <td class="py-3 px-4 text-slate-700">${escapeHtml(s.perangkat)}</td>
+                        <td class="py-3 px-4">${serviceBadge(s.status)}</td>
+                        <td class="py-3 px-4 text-right text-slate-600">${formatRp(s.modal)}</td>
+                        <td class="py-3 px-4 text-right font-semibold">${formatRp(s.biaya)}</td>
+                        <td class="py-3 px-4 text-right font-bold ${laba>=0?'text-emerald-600':'text-rose-600'}">${formatRp(laba)}</td>`;
+                    tbody.appendChild(tr);
+                });
+
+                try {
+                    if (window.Chart) {
+                        const ctx = document.getElementById('rekapChart').getContext('2d');
+                        if (rekapChart) rekapChart.destroy();
+                        rekapChart = new Chart(ctx, {
+                            type: 'bar',
+                            data: {
+                                labels: ['Omzet', 'Modal', 'Laba Bersih'],
+                                datasets: [{
+                                    label: label,
+                                    data: [omzet, modal, omzet - modal],
+                                    backgroundColor: ['#2563eb', '#f59e0b', '#10b981'],
+                                    borderRadius: 10,
+                                    maxBarThickness: 80
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: { legend: { display: false } },
+                                scales: { y: { beginAtZero: true, ticks: { callback: v => 'Rp ' + (v >= 1000 ? (v/1000)+'k' : v) } } }
+                            }
+                        });
+                    }
+                } catch (err) {}
+            };
+
+            // ==================== MODAL SERVIS & SAVE ====================
+            function populatePartPicker() {
+                const sel = document.getElementById('srv-part-id');
+                sel.innerHTML = `<option value="">-- Tanpa potong stok sparepart --</option>`;
+                parts.forEach(p => {
+                    const o = document.createElement('option');
+                    o.value = p.id;
+                    o.textContent = `${p.nama} (Stok: ${p.stok} | Modal: ${formatRp(p.modal)})`;
+                    sel.appendChild(o);
+                });
+            }
+            window.onSelectSparepartForService = function() {
+                const pid = document.getElementById('srv-part-id').value;
+                const p = parts.find(x => x.id === pid);
+                if (p) {
+                    document.getElementById('srv-modal').value = p.modal || 0;
+                    if ((Number(document.getElementById('srv-biaya').value) || 0) === 0) {
+                        document.getElementById('srv-biaya').value = p.jual || 0;
+                    }
+                    calcServiceProfit();
+                }
+            };
+            window.calcServiceProfit = function() {
+                const m = Number(document.getElementById('srv-modal').value) || 0;
+                const b = Number(document.getElementById('srv-biaya').value) || 0;
+                const el = document.getElementById('srv-laba-preview');
+                el.textContent = formatRp(b - m);
+                el.className = (b - m) >= 0
+                    ? 'w-full px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-sm font-bold text-emerald-700'
+                    : 'w-full px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-sm font-bold text-rose-700';
+            };
+            window.openServiceModal = function() {
+                document.getElementById('service-modal-title').textContent = 'Tambah Data Servis';
+                document.getElementById('service-form').reset();
+                document.getElementById('srv-id').value = '';
+                document.getElementById('srv-error-msg').classList.add('hidden');
+                const btn = document.getElementById('btn-save-service');
+                btn.disabled = false;
+                const seq = String(services.length + 1).padStart(3, '0');
+                document.getElementById('srv-nota').value = `SC-${todayStr.replace(/-/g,'')}-${seq}`;
+                document.getElementById('srv-datetime').value = `${todayStr}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                document.getElementById('srv-modal').value = 0;
+                document.getElementById('srv-biaya').value = 0;
+                populatePartPicker();
+                document.getElementById('part-picker-box').classList.remove('hidden');
+                calcServiceProfit();
+                document.getElementById('service-modal').classList.replace('hidden', 'flex');
+            };
+            window.openEditServiceModal = function(id) {
+                const s = services.find(x => x.id === id);
+                if (!s) return;
+                document.getElementById('service-modal-title').textContent = 'Edit Data Servis';
+                document.getElementById('srv-error-msg').classList.add('hidden');
+                document.getElementById('btn-save-service').disabled = false;
+                document.getElementById('srv-id').value = s.id;
+                document.getElementById('srv-nota').value = s.nota;
+                document.getElementById('srv-datetime').value = s.datetime;
+                document.getElementById('srv-nama').value = s.nama;
+                document.getElementById('srv-wa').value = s.wa;
+                document.getElementById('srv-perangkat').value = s.perangkat;
+                document.getElementById('srv-status').value = s.status;
+                document.getElementById('srv-kerusakan').value = s.kerusakan;
+                document.getElementById('srv-modal').value = s.modal || 0;
+                document.getElementById('srv-biaya').value = s.biaya || 0;
+                document.getElementById('part-picker-box').classList.add('hidden');
+                calcServiceProfit();
+                document.getElementById('service-modal').classList.replace('hidden', 'flex');
+            };
+            window.closeServiceModal = function() {
+                document.getElementById('service-modal').classList.replace('flex', 'hidden');
+            };
+
+            let savingServiceLock = false;
+            window.saveService = function(e) {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                if (savingServiceLock) return false;
+                savingServiceLock = true;
+                try {
+                    const errBox = document.getElementById('srv-error-msg');
+                    const nama = document.getElementById('srv-nama').value.trim();
+                    const wa = document.getElementById('srv-wa').value.trim();
+                    const perangkat = document.getElementById('srv-perangkat').value.trim();
+                    const kerusakan = document.getElementById('srv-kerusakan').value.trim();
+
+                    if (!nama || !wa || !perangkat || !kerusakan) {
+                        errBox.textContent = 'Mohon lengkapi Nama Pelanggan, No. WA, Tipe HP, dan Kerusakan.';
+                        errBox.classList.remove('hidden');
+                        showToast('Lengkapi field wajib terlebih dahulu!', true);
+                        savingServiceLock = false;
+                        return false;
+                    }
+                    errBox.classList.add('hidden');
+
+                    const id = document.getElementById('srv-id').value;
+                    const partId = !id ? document.getElementById('srv-part-id').value : '';
+                    const selectedPart = parts.find(p => p.id === partId);
+
+                    const payload = {
+                        nota: document.getElementById('srv-nota').value.trim() || `SC-${todayStr.replace(/-/g,'')}-${String(services.length+1).padStart(3,'0')}`,
+                        datetime: document.getElementById('srv-datetime').value || `${todayStr}T${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`,
+                        nama, wa, perangkat, kerusakan,
+                        status: document.getElementById('srv-status').value,
+                        modal: Number(document.getElementById('srv-modal').value) || 0,
+                        biaya: Number(document.getElementById('srv-biaya').value) || 0
+                    };
+                    if (selectedPart) {
+                        payload.partId = selectedPart.id;
+                        payload.partName = selectedPart.nama;
+                    }
+
+                    if (id) {
+                        const idx = services.findIndex(x => x.id === id);
+                        if (idx > -1) {
+                            services[idx] = { ...services[idx], ...payload };
+                            cloudSet('services', id, services[idx]);
+                        }
+                        showToast('Berhasil disimpan! Data servis diperbarui.');
+                    } else {
+                        const newId = 'sv-' + Date.now();
+                        const newService = { id: newId, ...payload };
+                        services.unshift(newService);
+                        cloudSet('services', newId, newService);
+                        if (selectedPart && selectedPart.stok > 0) {
+                            selectedPart.stok -= 1;
+                            cloudSet('spareparts', selectedPart.id, selectedPart);
+                        }
+                        showToast('Berhasil disimpan! Servis baru ditambahkan.');
+                    }
+
+                    persistAll();
+                    closeServiceModal();
+                    refreshAll();
+                } catch (err) {
+                    console.error('saveService error:', err);
+                    showToast('Terjadi kesalahan saat menyimpan servis.', true);
+                } finally {
+                    savingServiceLock = false;
+                }
+                return false;
+            };
+
+            // ==================== MODAL SPAREPART & SAVE ====================
+            window.openPartModal = function() {
+                document.getElementById('part-modal-title').textContent = 'Tambah Sparepart';
+                document.getElementById('part-form').reset();
+                document.getElementById('part-id').value = '';
+                document.getElementById('part-stok').value = 1;
+                document.getElementById('part-min').value = 2;
+                document.getElementById('part-modal').value = 0;
+                document.getElementById('part-jual').value = 0;
+                document.getElementById('part-error-msg').classList.add('hidden');
+                document.getElementById('btn-save-part').disabled = false;
+                document.getElementById('part-modal').classList.replace('hidden', 'flex');
+            };
+            window.openEditPartModal = function(id) {
+                const p = parts.find(x => x.id === id);
+                if (!p) return;
+                document.getElementById('part-modal-title').textContent = 'Edit Sparepart';
+                document.getElementById('part-error-msg').classList.add('hidden');
+                document.getElementById('btn-save-part').disabled = false;
+                document.getElementById('part-id').value = p.id;
+                document.getElementById('part-sku').value = p.sku;
+                document.getElementById('part-nama').value = p.nama;
+                document.getElementById('part-kategori').value = p.kategori;
+                document.getElementById('part-stok').value = p.stok;
+                document.getElementById('part-min').value = p.minStok;
+                document.getElementById('part-modal').value = p.modal;
+                document.getElementById('part-jual').value = p.jual;
+                document.getElementById('part-modal').classList.replace('hidden', 'flex');
+            };
+            window.closePartModal = function() {
+                document.getElementById('part-modal').classList.replace('flex', 'hidden');
+            };
+
+            let savingPartLock = false;
+            window.savePart = function(e) {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                if (savingPartLock) return false;
+                savingPartLock = true;
+                try {
+                    const errBox = document.getElementById('part-error-msg');
+                    const sku = document.getElementById('part-sku').value.trim().toUpperCase();
+                    const nama = document.getElementById('part-nama').value.trim();
+
+                    if (!sku || !nama) {
+                        errBox.textContent = 'Mohon isi Kode/SKU dan Nama Barang.';
+                        errBox.classList.remove('hidden');
+                        showToast('Lengkapi SKU dan Nama Barang!', true);
+                        savingPartLock = false;
+                        return false;
+                    }
+                    errBox.classList.add('hidden');
+
+                    const id = document.getElementById('part-id').value;
+                    const payload = {
+                        sku, nama,
+                        kategori: document.getElementById('part-kategori').value,
+                        stok: Math.max(0, Number(document.getElementById('part-stok').value) || 0),
+                        minStok: Math.max(0, Number(document.getElementById('part-min').value) || 0),
+                        modal: Math.max(0, Number(document.getElementById('part-modal').value) || 0),
+                        jual: Math.max(0, Number(document.getElementById('part-jual').value) || 0)
+                    };
+
+                    if (id) {
+                        const idx = parts.findIndex(x => x.id === id);
+                        const updatedPart = { id, ...payload };
+                        if (idx > -1) parts[idx] = updatedPart;
+                        cloudSet('spareparts', id, updatedPart);
+                        showToast('Berhasil disimpan! Sparepart diperbarui.');
+                    } else {
+                        const newId = 'pt-' + Date.now();
+                        const newPart = { id: newId, ...payload };
+                        parts.unshift(newPart);
+                        cloudSet('spareparts', newId, newPart);
+                        showToast('Berhasil disimpan! Sparepart ditambahkan.');
+                    }
+
+                    persistAll();
+                    closePartModal();
+                    refreshAll();
+                } catch (err) {
+                    console.error('savePart error:', err);
+                    showToast('Terjadi kesalahan saat menyimpan sparepart.', true);
+                } finally {
+                    savingPartLock = false;
+                }
+                return false;
+            };
+
+            // ==================== PENGATURAN TOKO & BACKUP JSON ====================
+            window.openSettingsModal = function() {
+                document.getElementById('set-nama').value = settings.nama || '';
+                document.getElementById('set-wa').value = settings.wa || '';
+                document.getElementById('set-alamat').value = settings.alamat || '';
+                document.getElementById('set-garansi').value = settings.garansi || '';
+                document.getElementById('settings-modal').classList.replace('hidden', 'flex');
+            };
+            window.closeSettingsModal = function() {
+                document.getElementById('settings-modal').classList.replace('flex', 'hidden');
+            };
+            window.saveSettings = function(e) {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                try {
+                    const nama = document.getElementById('set-nama').value.trim();
+                    if (!nama) {
+                        showToast('Nama toko tidak boleh kosong!', true);
+                        return false;
+                    }
+                    settings = {
+                        nama,
+                        wa: document.getElementById('set-wa').value.trim(),
+                        alamat: document.getElementById('set-alamat').value.trim(),
+                        garansi: document.getElementById('set-garansi').value.trim()
+                    };
+                    persistAll();
+                    cloudSet('settings', 'store_profile', settings);
+                    closeSettingsModal();
+                    refreshAll();
+                    showToast('Berhasil disimpan! Pengaturan toko diperbarui.');
+                } catch (err) {
+                    showToast('Gagal menyimpan pengaturan.', true);
+                }
+                return false;
+            };
+
+            window.exportBackupJSON = function() {
+                try {
+                    const data = { app: 'SMART_CELL', exportedAt: new Date().toISOString(), settings, services, parts };
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `backup-smartcell-${todayStr}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showToast('Backup JSON berhasil diunduh!');
+                } catch (err) {
+                    showToast('Gagal export backup JSON.', true);
+                }
+            };
+
+            window.importBackupJSON = function(e) {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    try {
+                        const parsed = JSON.parse(ev.target.result);
+                        if (Array.isArray(parsed.services)) services = parsed.services;
+                        if (Array.isArray(parsed.parts)) parts = parsed.parts;
+                        if (parsed.settings && typeof parsed.settings === 'object') settings = { ...settings, ...parsed.settings };
+                        persistAll();
+                        refreshAll();
+                        closeSettingsModal();
+                        showToast('Data backup berhasil di-import!');
+                    } catch (err) {
+                        showToast('File JSON tidak valid!', true);
+                    }
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+            };
+
+            // ==================== CETAK NOTA (58mm / 80mm / A4 PDF) ====================
+            window.openPrintModal = function(id) {
+                activePrintServiceId = id;
+                renderPrintPreview();
+                document.getElementById('print-modal').classList.replace('hidden', 'flex');
+            };
+            window.renderPrintPreview = function() {
+                const s = services.find(x => x.id === activePrintServiceId);
+                if (!s) return;
+                const size = document.getElementById('print-size-select').value;
+                const area = document.getElementById('print-area');
+                area.className = `${size} bg-white p-5 shadow-md border border-slate-200 text-slate-900 ${size === 'receipt-a4' ? 'font-sans' : 'font-mono'}`;
+
+                if (size === 'receipt-a4') {
+                    area.innerHTML = `
+                        <div class="flex justify-between items-start border-b-2 border-slate-800 pb-4 mb-5">
+                            <div>
+                                <div class="text-2xl font-extrabold tracking-tight text-slate-900">${escapeHtml(settings.nama)}</div>
+                                <div class="text-sm text-slate-600">${escapeHtml(settings.alamat)}</div>
+                                <div class="text-sm text-slate-600">WhatsApp: ${escapeHtml(settings.wa)}</div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-lg font-bold text-blue-700">INVOICE SERVIS</div>
+                                <div class="text-sm font-mono font-bold">${escapeHtml(s.nota)}</div>
+                                <div class="text-xs text-slate-500">Tanggal: ${escapeHtml(String(s.datetime||'').replace('T',' '))}</div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 mb-6 text-sm">
+                            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                                <div class="text-xs font-bold uppercase text-slate-400 mb-1">Data Pelanggan</div>
+                                <div class="font-bold text-slate-900">${escapeHtml(s.nama)}</div>
+                                <div>WA: ${escapeHtml(s.wa)}</div>
+                            </div>
+                            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                                <div class="text-xs font-bold uppercase text-slate-400 mb-1">Status Pengerjaan</div>
+                                <div class="font-bold text-blue-700 uppercase">${escapeHtml(s.status)}</div>
+                                <div>Perangkat: ${escapeHtml(s.perangkat)}</div>
+                            </div>
+                        </div>
+                        <table class="w-full border-collapse mb-6 text-sm">
+                            <thead>
+                                <tr class="bg-slate-800 text-white">
+                                    <th class="py-2.5 px-3 text-left">Deskripsi Servis / Tindakan</th>
+                                    <th class="py-2.5 px-3 text-right">Biaya</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="border-b border-slate-200">
+                                    <td class="py-3 px-3">
+                                        <div class="font-bold">${escapeHtml(s.perangkat)}</div>
+                                        <div class="text-slate-600">${escapeHtml(s.kerusakan)}</div>
+                                        ${s.partName ? `<div class="text-xs text-blue-700 mt-1">Sparepart: ${escapeHtml(s.partName)}</div>` : ''}
+                                    </td>
+                                    <td class="py-3 px-3 text-right font-bold">${formatRp(s.biaya)}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="flex justify-end mb-8">
+                            <div class="w-64 border-t-2 border-slate-800 pt-2 flex justify-between text-base font-extrabold">
+                                <span>TOTAL</span>
+                                <span>${formatRp(s.biaya)}</span>
+                            </div>
+                        </div>
+                        <div class="border-t border-dashed border-slate-300 pt-3 text-xs text-slate-500 text-center">
+                            <p class="font-semibold text-slate-700">${escapeHtml(settings.garansi)}</p>
+                            <p>Terima kasih telah mempercayakan perangkat Anda kepada ${escapeHtml(settings.nama)}.</p>
+                        </div>`;
+                } else {
+                    area.innerHTML = `
+                        <div class="text-center border-b border-dashed border-slate-400 pb-2 mb-2">
+                            <div class="font-bold text-base tracking-wider">${escapeHtml(settings.nama)}</div>
+                            <div class="text-[10px]">${escapeHtml(settings.alamat)}</div>
+                            <div class="text-[10px]">WA: ${escapeHtml(settings.wa)}</div>
+                        </div>
+                        <div class="space-y-0.5 text-[11px] border-b border-dashed border-slate-400 pb-2 mb-2">
+                            <div class="flex justify-between"><span>Nota</span><span class="font-bold">${escapeHtml(s.nota)}</span></div>
+                            <div class="flex justify-between"><span>Tgl</span><span>${escapeHtml(String(s.datetime||'').replace('T',' '))}</span></div>
+                            <div class="flex justify-between"><span>Cust</span><span>${escapeHtml(s.nama)}</span></div>
+                            <div class="flex justify-between"><span>WA</span><span>${escapeHtml(s.wa)}</span></div>
+                        </div>
+                        <div class="space-y-1 border-b border-dashed border-slate-400 pb-2 mb-2">
+                            <div class="font-bold">${escapeHtml(s.perangkat)}</div>
+                            <div>${escapeHtml(s.kerusakan)}</div>
+                            ${s.partName ? `<div class="text-[10px]">Part: ${escapeHtml(s.partName)}</div>` : ''}
+                            <div class="flex justify-between pt-1">
+                                <span>Status:</span>
+                                <span class="font-bold uppercase">${escapeHtml(s.status)}</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between font-bold text-sm border-b border-dashed border-slate-400 pb-2 mb-3">
+                            <span>TOTAL</span>
+                            <span>${formatRp(s.biaya)}</span>
+                        </div>
+                        <div class="text-center text-[10px] space-y-0.5">
+                            <div>Terima kasih atas kepercayaan Anda!</div>
+                            <div>${escapeHtml(settings.garansi)}</div>
+                        </div>`;
+                }
+            };
+            window.closePrintModal = function() {
+                document.getElementById('print-modal').classList.replace('flex', 'hidden');
+            };
+
+            // ==================== DELETE CONFIRMATION ====================
+            window.askDelete = function(type, id, label) {
+                pendingDelete = { type, id };
+                document.getElementById('delete-modal-desc').textContent = `Yakin ingin menghapus ${label}? Tindakan ini tidak dapat dibatalkan.`;
+                document.getElementById('delete-modal').classList.replace('hidden', 'flex');
+            };
+            window.closeDeleteModal = function() {
+                document.getElementById('delete-modal').classList.replace('flex', 'hidden');
+            };
+            window.confirmDeleteAction = function() {
+                const { type, id } = pendingDelete;
+                if (!id) return;
+                if (type === 'service') {
+                    services = services.filter(x => x.id !== id);
+                    cloudDelete('services', id);
+                    showToast('Data servis berhasil dihapus.');
+                } else {
+                    parts = parts.filter(x => x.id !== id);
+                    cloudDelete('spareparts', id);
+                    showToast('Sparepart berhasil dihapus.');
+                }
+                persistAll();
+                closeDeleteModal();
+                refreshAll();
+            };
+
+            // ==================== INIT ====================
+            function init() {
+                document.getElementById('rekap-date-picker').value = todayStr;
+                document.getElementById('rekap-month-picker').value = now.getMonth();
+                const yearSel = document.getElementById('rekap-year-picker');
+                for (let y = now.getFullYear() - 2; y <= now.getFullYear() + 1; y++) {
+                    const o = document.createElement('option');
+                    o.value = y; o.textContent = y;
+                    if (y === now.getFullYear()) o.selected = true;
+                    yearSel.appendChild(o);
+                }
+                renderCategoryPills();
+                loadAllData();
+                refreshAll();
+                initFirebaseCloud();
+            }
+                persistAll();
+                closeDeleteModal();
+                refreshAll();
+            };
+
+            // ==================== INIT ====================
+            function init() {
+                document.getElementById('rekap-date-picker').value = todayStr;
+                document.getElementById('rekap-month-picker').value = now.getMonth();
+                const yearSel = document.getElementById('rekap-year-picker');
+                for (let y = now.getFullYear() - 2; y <= now.getFullYear() + 1; y++) {
+                    const o = document.createElement('option');
+                    o.value = y; o.textContent = y;
+                    if (y === now.getFullYear()) o.selected = true;
+                    yearSel.appendChild(o);
+                }
+                renderCategoryPills();
+                loadAllData();
+                refreshAll();
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>
